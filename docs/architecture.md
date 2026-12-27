@@ -90,7 +90,8 @@ membership checks, roles, additional filters, provider setup and migrations.
 | Delphinium Data source | Foundation adaptation |
 | --- | --- |
 | `Delphinium.Data.Shared/Models/Base/{IRecord,IChangeTracked}.cs` | `IRecord` retains the shared GUID identifier. Soft deletion is an application policy. `ICustomerRecord` adds ownership. `IChangeTracked` retains creation and modification timestamps. |
-| `Delphinium.Data.Database.Shared/Metadata/ContextMetadata.cs` | Immutable nonempty customer identifier and optional user identifier. No employee bypass, ambient HTTP context or disabled-filter mode. |
+| `Delphinium.Data.Database.Shared/Metadata/ContextMetadata.cs` | Immutable nonempty customer identifier and optional user identifier. Derive from it for extra values. No employee bypass, ambient HTTP context or disabled-filter mode. See [scope metadata](#scope-metadata-the-delphinium-and-ourgov-pattern). |
+| `Metadata/{IContextMetadataFactory,ContextMetadataEditable}.cs`, `Extensions/ServiceCollectionExtensions.cs` (`AddContextMetadata`) | Same names and shape, with fail-closed `ContextMetadataEditable`. `ContextMetadataHttp` stays in each application. |
 | `Setup/{CommonBuilder,CacheKeyFactory}.cs`, `Configuration/Base/FilteredEntityConfigurationBase.cs` | `CustomerDbContext` applies a named `KiteKey.Customer` filter to each marked root after `ConfigureModel`. The filter reads the querying context, not a constant from the first customer. All customers share the model. |
 | `Handlers/{ChangeTrackedHandler,EntityHandlerBase}.cs` | Synchronous and asynchronous tracked saves use one UTC instant from `TimeProvider` per save, preserve creation time on update and validate ownership. |
 
@@ -103,6 +104,67 @@ flowchart LR
     Writes --> Guard[Customer concurrency predicate]
     Reads --> Database[(Shared database)]
     Guard --> Database
+```
+
+### Scope metadata (the Delphinium and OurGov pattern)
+
+Delphinium and OurGov create one `ContextMetadata` per request or job and hand it to the
+database context through dependency injection. The same shape is kept here, so code written
+against either application ports by changing a namespace, with three deliberate safety changes.
+
+| Delphinium and OurGov | KiteKey.EntityFrameworkCore | Notes |
+| --- | --- | --- |
+| `ContextMetadata` (`CustomerId`, `UserId`, roles, `DefaultFiltersEnabled`; OurGov adds `GoverningBodyId`) | `ContextMetadata` | Derive a record for extra values such as `GoverningBodyId`. No roles, no filters-off flag. |
+| `IContextMetadataFactory.Create()` | `IContextMetadataFactory` | Unchanged. Called once per scope. |
+| `ContextMetadataEditable` (`Value`, defaulting to `new ContextMetadata(false)`) | `ContextMetadataEditable` | Same `Value` property. For jobs, migrations, design time and tests. |
+| `ContextMetadataHttp` (reads claims or cookies) | **Not extracted** | Claim, cookie and extra-value names are application-specific, so each application keeps its own. |
+| `AddContextMetadata<TFactory>()` | `AddContextMetadata<TFactory>()` and `AddContextMetadata<TFactory, TMetadata>()` | Same three registrations. The second overload also resolves a derived metadata type. The last registration wins. |
+| `AddDbContexts<TFactory>()`, `DesignTimeContextFactoryBase`, `CommonBuilder` | **Not extracted** | Provider, schema and migration wiring stays in the application. |
+| `CacheKeyFactory` (one cached model per metadata value) | Not needed | The filter reads the querying context, so every customer shares one model. |
+
+```mermaid
+sequenceDiagram
+    participant Host as Request or job host
+    participant Container as Scoped container
+    participant Factory as IContextMetadataFactory
+    participant Context as CustomerDbContext
+    Host->>Container: CreateScope()
+    Host->>Factory: verify the customer, then supply it (Http reads it, Editable.Value is assigned)
+    Host->>Container: resolve the application context
+    Container->>Factory: Create() once for the scope
+    Factory-->>Container: immutable ContextMetadata
+    Container->>Context: new context(options, metadata)
+    Context-->>Host: queries filtered by that customer
+```
+
+Differences from Delphinium and OurGov, on purpose:
+
+- **No unfiltered mode.** `new ContextMetadata(false)` is gone and `Guid.Empty` is rejected. Work that is not customer-scoped (sign-in, membership lookup, migrations, metering) uses a different context type with no customer-owned sets.
+- **No employee bypass.** Roles are not part of the metadata. Give staff the scope of the one job they are working on, never a disabled filter.
+- **No silent late edits and no silent defaults.** A context captures its metadata when it is built. `ContextMetadataEditable.Value` throws when read or created before it is assigned, and throws when assigned after first use. Delphinium defaulted to "no filters" and ignored late edits.
+- **Errors are not swallowed.** Delphinium's `ContextMetadataHttp` returned a match-nothing value so logins could proceed. An application factory should throw when a request has no verified customer, and sign-in code should use the non-customer context.
+
+```csharp
+// API host: the factory is the application's own, as in Delphinium and OurGov.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddContextMetadata<ContextMetadataHttp, AppMetadata>();
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+
+// Application-owned: KiteKey has no HTTP dependency.
+public sealed class ContextMetadataHttp(IHttpContextAccessor accessor) : IContextMetadataFactory
+{
+    public ContextMetadata Create()
+    {
+        var http = accessor.HttpContext ?? throw new InvalidOperationException("No request is active.");
+        return http.Items[VerifiedMetadata.Key] as AppMetadata // stored by middleware after checking the membership
+            ?? throw new InvalidOperationException("The request has no verified customer.");
+    }
+}
+
+// Worker, migrator and tests: assign the scope's metadata before resolving anything that needs it.
+await using var scope = provider.CreateAsyncScope();
+scope.ServiceProvider.GetRequiredService<ContextMetadataEditable>().Value = new AppMetadata(customerId, userId);
+var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 ```
 
 ### Mapping and writes

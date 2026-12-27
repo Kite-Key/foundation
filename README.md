@@ -10,7 +10,7 @@ portable PDBs and GitHub Source Link without local machine paths.
 | `KiteKey.Core` | .NET 10 only | Keyed caches, collections, async/concurrency, text/date/enum/reflection helpers, file rotation and file abstractions |
 | `KiteKey.Hosting` | Microsoft.Extensions configuration/DI/hosting/options 10.0.16 | Required configuration, development defaults, validated options, scoped values, service discovery |
 | `KiteKey.Mail` | `KiteKey.Core`, Microsoft.Extensions.Logging.Abstractions 10.0.16 | SMTP sender, recipient allowlist, plain text mail builder |
-| `KiteKey.EntityFrameworkCore` | Microsoft.EntityFrameworkCore 10.0.16 | Customer-scoped queries and tracked writes, record contracts and automatic timestamps |
+| `KiteKey.EntityFrameworkCore` | Microsoft.EntityFrameworkCore 10.0.16, Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16 | Customer-scoped queries and tracked writes, record contracts, automatic timestamps, scope metadata factory and registration |
 
 ## Customer-scoped data
 
@@ -44,6 +44,25 @@ must pair `CustomerId` on both sides. Use `ConfigureModel` for mapping and
 application-specific named filters. Read the [database conventions and limits](docs/architecture.md#customer-scoped-data)
 before using bulk writes, raw SQL or privileged access. The package does not
 replace authorization or database permissions.
+
+### Supplying the metadata
+
+Delphinium and OurGov's `ContextMetadata` pattern is available here: `IContextMetadataFactory`
+creates the scope's metadata once, `ContextMetadataEditable` lets a job, migration or test assign
+it by hand, and `AddContextMetadata<TFactory>()` registers the scoped `ContextMetadata`.
+`ContextMetadataHttp` is not included because it reads application-specific claims; write one per
+application. Unlike those applications there is no filters-off mode, no employee bypass, and an
+unassigned `ContextMetadataEditable` throws instead of defaulting. See the
+[scope metadata mapping](docs/architecture.md#scope-metadata-the-delphinium-and-ourgov-pattern).
+
+```csharp
+services.AddContextMetadata<ContextMetadataEditable>();
+services.AddDbContext<Store>(options => options.UseNpgsql(connectionString));
+
+await using var scope = provider.CreateAsyncScope();
+scope.ServiceProvider.GetRequiredService<ContextMetadataEditable>().Value = new ContextMetadata(customerId, userId);
+var store = scope.ServiceProvider.GetRequiredService<Store>();
+```
 
 ## Core and mail
 

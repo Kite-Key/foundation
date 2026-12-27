@@ -1,5 +1,6 @@
 using KiteKey.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Testcontainers.PostgreSql;
 
 namespace KiteKey.Tests;
@@ -10,8 +11,10 @@ public sealed class CustomerDbContextTests(CustomerDbContextTests.Database datab
     {
         private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
 
+        internal string ConnectionString => _postgres.GetConnectionString();
+
         internal DbContextOptions Options => new DbContextOptionsBuilder()
-            .UseNpgsql(_postgres.GetConnectionString()).Options;
+            .UseNpgsql(ConnectionString).Options;
 
         public async Task InitializeAsync()
         {
@@ -82,6 +85,42 @@ public sealed class CustomerDbContextTests(CustomerDbContextTests.Database datab
         Assert.Contains("must pair both CustomerId", Assert.Throws<InvalidOperationException>(() => invalid.Model).Message);
         using var unmarked = new UnmarkedStore(database.Options, scope);
         Assert.Contains("does not implement ICustomerRecord", Assert.Throws<InvalidOperationException>(() => unmarked.Model).Message);
+    }
+
+    [Fact]
+    public async Task ContextsFromScopedMetadataShareOneModelAndStayIsolated()
+    {
+        await using var provider = new ServiceCollection()
+            .AddContextMetadata<ContextMetadataEditable>()
+            .AddDbContext<Store>(options => options.UseNpgsql(database.ConnectionString))
+            .BuildServiceProvider(validateScopes: true);
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+        first.ServiceProvider.GetRequiredService<ContextMetadataEditable>().Value = new ContextMetadata(Guid.NewGuid());
+        second.ServiceProvider.GetRequiredService<ContextMetadataEditable>().Value = new ContextMetadata(Guid.NewGuid());
+        var a = first.ServiceProvider.GetRequiredService<Store>();
+        var b = second.ServiceProvider.GetRequiredService<Store>();
+        Assert.Same(a.Model, b.Model);
+
+        a.Add(new Item { Name = "A" });
+        await a.SaveChangesAsync();
+        b.Add(new Item { Name = "B" });
+        await b.SaveChangesAsync();
+
+        Assert.Equal("A", (await a.Set<Item>().AsNoTracking().SingleAsync()).Name);
+        Assert.Equal("B", (await b.Set<Item>().AsNoTracking().SingleAsync()).Name);
+    }
+
+    [Fact]
+    public async Task ContextCannotBeResolvedForAScopeWithoutMetadata()
+    {
+        await using var provider = new ServiceCollection()
+            .AddContextMetadata<ContextMetadataEditable>()
+            .AddDbContext<Store>(options => options.UseNpgsql(database.ConnectionString))
+            .BuildServiceProvider(validateScopes: true);
+        await using var scope = provider.CreateAsyncScope();
+
+        Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetRequiredService<Store>());
     }
 
     [Fact]
