@@ -1,29 +1,29 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <IsPackable>false</IsPackable>
-  </PropertyGroup>
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+		<IsPackable>false</IsPackable>
+	</PropertyGroup>
 
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\src\dotnet\KiteKey.Core\KiteKey.Core.csproj" />
-    <ProjectReference Include="..\..\..\src\dotnet\KiteKey.EntityFrameworkCore\KiteKey.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\..\src\dotnet\KiteKey.Hosting\KiteKey.Hosting.csproj" />
-    <ProjectReference Include="..\..\..\src\dotnet\KiteKey.Mail\KiteKey.Mail.csproj" />
-    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
-    <PackageReference Include="coverlet.collector" Version="10.1.1" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
-  </ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\src\dotnet\KiteKey.Core\KiteKey.Core.csproj" />
+		<ProjectReference Include="..\..\..\src\dotnet\KiteKey.EntityFrameworkCore\KiteKey.EntityFrameworkCore.csproj" />
+		<ProjectReference Include="..\..\..\src\dotnet\KiteKey.Hosting\KiteKey.Hosting.csproj" />
+		<ProjectReference Include="..\..\..\src\dotnet\KiteKey.Mail\KiteKey.Mail.csproj" />
+		<PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+		<PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+		<PackageReference Include="coverlet.collector" Version="10.1.1" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+	</ItemGroup>
 
-  <ItemGroup>
-    <Using Include="Xunit" />
-  </ItemGroup>
+	<ItemGroup>
+		<Using Include="Xunit" />
+	</ItemGroup>
 
 </Project>

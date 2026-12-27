@@ -6,12 +6,12 @@ namespace KiteKey.Hosting.Jobs;
 /// </summary>
 public interface IScheduledJobProvider
 {
-    Task<IReadOnlyList<ScheduledJobDescriptor>> GetJobsAsync(CancellationToken ct = default);
+	Task<IReadOnlyList<ScheduledJobDescriptor>> GetJobsAsync(CancellationToken ct = default);
 
-    Task<ScheduledJobDescriptor?> UpdateScheduleAsync(
-        string jobId,
-        UpdateJobScheduleRequest request,
-        CancellationToken ct = default);
+	Task<ScheduledJobDescriptor?> UpdateScheduleAsync(
+		string jobId,
+		UpdateJobScheduleRequest request,
+		CancellationToken ct = default);
 
-    Task<TriggerJobResponse?> TriggerAsync(string jobId, CancellationToken ct = default);
+	Task<TriggerJobResponse?> TriggerAsync(string jobId, CancellationToken ct = default);
 }

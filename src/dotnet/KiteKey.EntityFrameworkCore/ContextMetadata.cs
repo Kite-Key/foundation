@@ -7,15 +7,15 @@ namespace KiteKey.EntityFrameworkCore;
 /// </summary>
 public record ContextMetadata
 {
-    public ContextMetadata(Guid customerId, string? userId = null)
-    {
-        if (customerId == Guid.Empty)
-            throw new ArgumentException("A customer is required.", nameof(customerId));
+	public ContextMetadata(Guid customerId, string? userId = null)
+	{
+		if (customerId == Guid.Empty)
+			throw new ArgumentException("A customer is required.", nameof(customerId));
 
-        CustomerId = customerId;
-        UserId = userId;
-    }
+		CustomerId = customerId;
+		UserId = userId;
+	}
 
-    public Guid CustomerId { get; }
-    public string? UserId { get; }
+	public Guid CustomerId { get; }
+	public string? UserId { get; }
 }
