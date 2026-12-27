@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<PackageId>KiteKey.EntityFrameworkCore</PackageId>
-		<Description>Customer-scoped Entity Framework Core queries, tracked write guards, automatic UTC timestamps and per-scope customer metadata.</Description>
+		<Description>Customer-scoped Entity Framework Core queries, tracked write guards, automatic UTC timestamps, per-scope customer metadata and enum-as-string column mapping.</Description>
 	</PropertyGroup>
 	<ItemGroup>
 		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />

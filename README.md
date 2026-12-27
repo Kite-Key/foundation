@@ -10,7 +10,7 @@ portable PDBs and GitHub Source Link without local machine paths.
 | `KiteKey.Core` | .NET 10 only | Keyed caches, collections, async/concurrency, text/date/enum/reflection helpers, file rotation and file abstractions |
 | `KiteKey.Hosting` | Microsoft.Extensions configuration/DI/hosting/options 10.0.16 | Required configuration, development defaults, validated options, scoped values, service discovery |
 | `KiteKey.Mail` | `KiteKey.Core`, Microsoft.Extensions.Logging.Abstractions 10.0.16 | SMTP sender, recipient allowlist, plain text mail builder |
-| `KiteKey.EntityFrameworkCore` | Microsoft.EntityFrameworkCore 10.0.16, Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16 | Customer-scoped queries and tracked writes, record contracts, automatic timestamps, scope metadata factory and registration |
+| `KiteKey.EntityFrameworkCore` | Microsoft.EntityFrameworkCore 10.0.16, Microsoft.Extensions.DependencyInjection.Abstractions 10.0.16 | Customer-scoped queries and tracked writes, record contracts, automatic timestamps, scope metadata factory and registration, enum-as-string column mapping |
 
 ## Customer-scoped data
 
@@ -63,6 +63,30 @@ await using var scope = provider.CreateAsyncScope();
 scope.ServiceProvider.GetRequiredService<ContextMetadataEditable>().Value = new ContextMetadata(customerId, userId);
 var store = scope.ServiceProvider.GetRequiredService<Store>();
 ```
+
+### Enums as strings
+
+`HasEnumConversion()` is Delphinium's enum-as-string mapping: the column holds the member name
+(`"ReadOnly"`) rather than its number, so reordering or inserting members cannot change what
+existing rows mean. The default column length is 40 (`PropertyBuilderExtensions.DefaultEnumMaxLength`);
+pass a length, or `null` for an unbounded column. A length that is not positive or is shorter than the
+longest member name throws when the model is built, instead of failing on a later write. A nullable
+overload covers `TEnum?`.
+
+```csharp
+public sealed class NoteConfiguration : IEntityTypeConfiguration<Note>
+{
+    public void Configure(EntityTypeBuilder<Note> builder)
+    {
+        builder.Property(note => note.Status).HasEnumConversion();
+        builder.Property(note => note.Visibility).HasEnumConversion(20);
+    }
+}
+```
+
+Delphinium's comma-delimited list converters are deliberately not included. EF Core 10 with Npgsql
+already maps `List<string>`, `List<Guid>` and `List<TEnum>` (with `ElementType().HasConversion<string>()`)
+to native PostgreSQL arrays that `Contains` can query.
 
 ## Core and mail
 
