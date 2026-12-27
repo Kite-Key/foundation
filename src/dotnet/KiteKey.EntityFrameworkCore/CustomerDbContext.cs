@@ -121,6 +121,9 @@ public abstract class CustomerDbContext : DbContext
 	{
 		public override bool GeneratesTemporaryValues => false;
 
+		// EF marks a non-stable value on a key or foreign key as temporary and leaves it out of the INSERT.
+		public override bool GeneratesStableValues => true;
+
 		public override Guid Next(EntityEntry entry) => ((CustomerDbContext)entry.Context).ContextMetadata.CustomerId;
 	}
 }

@@ -43,6 +43,13 @@ public sealed class CustomerDbContextTests(CustomerDbContextTests.Database datab
 		public DateTime DatabaseModificationTimestamp { get; set; }
 	}
 
+	private sealed class Part : ICustomerRecord
+	{
+		public Guid Id { get; set; }
+		public Guid CustomerId { get; set; }
+		public Guid ItemId { get; set; }
+	}
+
 	private sealed class Store(DbContextOptions options, ContextMetadata metadata, TimeProvider? clock = null)
 		: CustomerDbContext(options, metadata, clock)
 	{
@@ -52,6 +59,9 @@ public sealed class CustomerDbContextTests(CustomerDbContextTests.Database datab
 			builder.Entity<Item>().HasOne<Folder>().WithMany()
 				.HasForeignKey(item => new { item.CustomerId, item.FolderId })
 				.HasPrincipalKey(folder => new { folder.CustomerId, folder.Id });
+			builder.Entity<Part>().HasOne<Item>().WithMany()
+				.HasForeignKey(part => new { part.CustomerId, part.ItemId })
+				.HasPrincipalKey(item => new { item.CustomerId, item.Id });
 		}
 	}
 
@@ -200,6 +210,21 @@ public sealed class CustomerDbContextTests(CustomerDbContextTests.Database datab
 
 		await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => other.SaveChangesAsync());
 		Assert.Equal("initial", (await owner.Set<Item>().AsNoTracking().SingleAsync()).Name);
+	}
+
+	[Fact]
+	public async Task RowThatIsBothDependentAndPrincipalKeepsItsCustomerOnInsert()
+	{
+		var scope = new ContextMetadata(Guid.NewGuid());
+		await using var store = new Store(database.Options, scope);
+		var item = new Item();
+		store.Add(item);
+		store.Add(new Part { ItemId = item.Id });
+		await store.SaveChangesAsync();
+
+		store.ChangeTracker.Clear();
+		Assert.Equal(scope.CustomerId, (await store.Set<Item>().AsNoTracking().SingleAsync()).CustomerId);
+		Assert.Equal(scope.CustomerId, (await store.Set<Part>().AsNoTracking().SingleAsync()).CustomerId);
 	}
 
 	[Fact]
