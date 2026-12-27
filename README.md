@@ -1,6 +1,6 @@
 # Kite & Key .NET foundation
 
-Portable components extracted and adapted from Delphinium Common. Requires .NET 10.
+Portable components extracted and adapted from Delphinium Common and Data. Requires .NET 10.
 All packages are MIT licensed; the repository's `LICENSE` and this README are included
 in each package. Package builds normalize source paths, and symbol packages include
 portable PDBs and GitHub Source Link without local machine paths.
@@ -8,10 +8,45 @@ portable PDBs and GitHub Source Link without local machine paths.
 | Package | Dependency | Contents |
 | --- | --- | --- |
 | `KiteKey.Core` | .NET 10 only | Keyed caches, collections, async/concurrency, text/date/enum/reflection helpers, file rotation and file abstractions |
-| `KiteKey.Hosting` | Microsoft.Extensions configuration/DI/hosting/options 10.0.0 | Required configuration, development defaults, validated options, scoped values, service discovery |
-| `KiteKey.Mail` | `KiteKey.Core`, Microsoft.Extensions.Logging.Abstractions 10.0.0 | SMTP sender, recipient allowlist, plain text mail builder |
+| `KiteKey.Hosting` | Microsoft.Extensions configuration/DI/hosting/options 10.0.16 | Required configuration, development defaults, validated options, scoped values, service discovery |
+| `KiteKey.Mail` | `KiteKey.Core`, Microsoft.Extensions.Logging.Abstractions 10.0.16 | SMTP sender, recipient allowlist, plain text mail builder |
+| `KiteKey.EntityFrameworkCore` | Microsoft.EntityFrameworkCore 10.0.16 | Customer-scoped queries and tracked writes, record contracts and automatic timestamps |
 
-The expanded packages are version **0.2.0**; `0.1.0` is already published.
+## Customer-scoped data
+
+Install `KiteKey.EntityFrameworkCore` and your application's EF Core 10 provider.
+Create a fresh, non-pooled context per request or job. Supply a scoped
+`ContextMetadata` from a verified customer membership or job assignment,
+never directly from a request parameter.
+
+```csharp
+using KiteKey.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+
+public sealed class Store(DbContextOptions<Store> options, ContextMetadata metadata)
+    : CustomerDbContext(options, metadata)
+{
+    public DbSet<Note> Notes => Set<Note>();
+}
+
+public sealed class Note : ICustomerRecord, IChangeTracked
+{
+    public Guid Id { get; set; }
+    public Guid CustomerId { get; set; }
+    public string Text { get; set; } = "";
+    public DateTime DatabaseCreationTimestamp { get; set; }
+    public DateTime DatabaseModificationTimestamp { get; set; }
+}
+```
+
+The context fills an unset `CustomerId` on insert. Customer-owned relationships
+must pair `CustomerId` on both sides. Use `ConfigureModel` for mapping and
+application-specific named filters. Read the [database conventions and limits](docs/architecture.md#customer-scoped-data)
+before using bulk writes, raw SQL or privileged access. The package does not
+replace authorization or database permissions.
+
+## Core and mail
+
 `KiteKey.Core` caches are not thread-safe:
 coordinate access externally when sharing instances across threads. .NET 10 supplies
 most async LINQ operations: Core deliberately omits duplicate extension signatures
@@ -40,19 +75,22 @@ using var message = sender.CreateMailMessage("recipient@example.com", "Hello", "
 // await sender.SendAsync(message);
 ```
 
-Build locally from the repository root with `dotnet test KiteKey.sln` and
+## Build and publish
+
+Run `dotnet test KiteKey.sln -c Release` with Docker running (the database
+tests start a disposable PostgreSQL instance), then
 `dotnet pack KiteKey.sln -c Release -o artifacts`.
 
 CI packs on pull requests and main pushes. The active NuGet.org trusted-publishing
 policy is owned by the **KiteKey** NuGet organization and trusts GitHub owner
 `Kite-Key`, repository `foundation`, workflow `release.yml`, and environment
-`nuget`. Its scope is the **exact IDs** `KiteKey.Core`, `KiteKey.Hosting`, and
-`KiteKey.Mail`, not a `KiteKey.*` wildcard. The GitHub repository variable
+`nuget`. Its scope is the **exact IDs** `KiteKey.Core`, `KiteKey.Hosting`,
+`KiteKey.Mail` and `KiteKey.EntityFrameworkCore`, not a `KiteKey.*` wildcard. The GitHub repository variable
 `NUGET_USER` is `taylorchasewhite`, the NuGet.org **policy creator** required
 by `NuGet/login@v1`—not the organization name `KiteKey` or an email address.
 Protect the `nuget` environment and release tags. Only after verifying tests,
 contents, ownership, and a **new, unpublished version**, tag that version on
-`main` as `v<major>.<minor>.<patch>`. Version `v0.2.0` is already tagged; do
-not reuse it. The workflow uses OIDC and a short-lived token, not a saved API key.
+`main` as `v<major>.<minor>.<patch>`. All four packages share the version.
+The workflow uses OIDC and a short-lived token, not a saved API key.
 
 See [architecture and source mapping](docs/architecture.md).

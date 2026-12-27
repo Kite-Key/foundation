@@ -3,7 +3,7 @@
 This repository intentionally excludes application configuration files, API
 credentials, bug-report models, payment/search/AI integrations, and any
 Delphinium-specific behavior. Source implementations were adapted from
-Delphinium Common (copyright Taylor White / Delphinium contributors); the
+Delphinium Common and Data (copyright Taylor White / Delphinium contributors); the
 repository is distributed under the MIT license in `LICENSE`. Changes include
 neutral namespaces, mail defaults, SMTP settings and validation, and recipient
 filtering. Delphinium's separate migration removes extracted implementations
@@ -81,14 +81,64 @@ flowchart LR
 | `Common/Delphinium.Common.WebServices/Mail/MailSettings.cs` | `src/dotnet/KiteKey.Mail/MailSettings.cs` |
 | `Common/Delphinium.Common.WebServices/Mail/PlainTextEmailBuilder.cs` | `src/dotnet/KiteKey.Mail/PlainTextEmailBuilder.cs` |
 
-No EF package is created: the Common source does not contain a cohesive,
-provider-independent EF feature that warrants its own package.
+## Customer-scoped data
+
+`KiteKey.EntityFrameworkCore` is independent of Core, Hosting, Mail, any identity
+system and any particular database provider. The application owns authentication,
+membership checks, roles, additional filters, provider setup and migrations.
+
+| Delphinium Data source | Foundation adaptation |
+| --- | --- |
+| `Delphinium.Data.Shared/Models/Base/{IRecord,IChangeTracked}.cs` | `IRecord` retains the shared GUID identifier. Soft deletion is an application policy. `ICustomerRecord` adds ownership. `IChangeTracked` retains creation and modification timestamps. |
+| `Delphinium.Data.Database.Shared/Metadata/ContextMetadata.cs` | Immutable nonempty customer identifier and optional user identifier. No employee bypass, ambient HTTP context or disabled-filter mode. |
+| `Setup/{CommonBuilder,CacheKeyFactory}.cs`, `Configuration/Base/FilteredEntityConfigurationBase.cs` | `CustomerDbContext` applies a named `KiteKey.Customer` filter to each marked root after `ConfigureModel`. The filter reads the querying context, not a constant from the first customer. All customers share the model. |
+| `Handlers/{ChangeTrackedHandler,EntityHandlerBase}.cs` | Synchronous and asynchronous tracked saves use one UTC instant from `TimeProvider` per save, preserve creation time on update and validate ownership. |
+
+```mermaid
+flowchart LR
+    Scope[Verified request or job] --> Metadata[ContextMetadata]
+    Metadata --> Context[CustomerDbContext]
+    Context --> Reads[Named customer filter]
+    Context --> Writes[Validate original and current owner]
+    Writes --> Guard[Customer concurrency predicate]
+    Reads --> Database[(Shared database)]
+    Guard --> Database
+```
+
+### Mapping and writes
+
+- Implement `ICustomerRecord` on the non-owned root of each customer-owned hierarchy. `CustomerId` is reserved: a mapped property with this name on an unmarked entity fails model creation. Types without a marker or that property are **unfiltered**; review model coverage when adding entities. Owned values rely on their owner.
+- Use ordinary entity configurations inside `ConfigureModel`, for example `builder.ApplyConfigurationsFromAssembly(typeof(Store).Assembly)`. Put additional policies in their own named filters. Keep customer and role values out of model-building branches. Do not pool a context across customers.
+- A value generator reads the active context when an inserted record has no owner. An explicit conflicting owner or attempted change of owner fails the save. `CustomerId` is also a concurrency token: a detached update or delete using another customer's row identifier and the active customer's ownership matches no row and raises `DbUpdateConcurrencyException`.
+- Both sides of a relationship between customer records must pair `CustomerId` in the same key position. For example, a dependent `(CustomerId, FolderId)` references a principal `(CustomerId, Id)`. Configure this explicitly; the context rejects unqualified relationships. Model shared links as explicit customer-owned entities rather than implicit join tables.
+
+```csharp
+protected override void ConfigureModel(ModelBuilder builder)
+{
+    builder.Entity<Item>().HasOne<Folder>().WithMany()
+        .HasForeignKey(item => new { item.CustomerId, item.FolderId })
+        .HasPrincipalKey(folder => new { folder.CustomerId, folder.Id });
+}
+```
+
+### Boundaries
+
+Use a new context per customer. Do not attach untrusted graphs or use tracked
+objects as proof of permission. `IgnoreQueryFilters` can bypass filters.
+`ExecuteUpdate` and `ExecuteDelete` use the query but skip tracked save checks
+and timestamps. Direct SQL can bypass both. Restrict these paths separately and
+never allow bulk updates to change ownership. The package does not filter
+external storage or provide customer-specific role checks.
+
+The tests run against disposable PostgreSQL via Testcontainers; no connection to
+an application database is needed. Neither the provider nor Testcontainers is
+part of the published package.
 
 ## Remaining Common.Shared candidates and migration blockers
 
 | Source path(s) | Reason not moved |
 | --- | --- |
-| `Attributes/NoIncludeAttribute.cs` | EF navigation-loading convention; no provider-neutral EF feature to package. |
+| `Attributes/NoIncludeAttribute.cs` | Application navigation-loading convention, independent of customer isolation. |
 | `Attributes/ObfuscateAttribute.cs`, `Models/DataTransfer/ObfuscateStyle.cs`, `Utility/Obfuscater.cs` | Couple an authorization/data-transfer policy to ad-hoc randomization (including a hard-coded date origin); unsafe for sensitive-data masking. |
 | `Configuration/{AlgoliaSettings,AzureAiSettings,BlogSettings,DelphiniumSettings,OpenAiSettings,StripeSettings,VoiceLiveSettings}.cs`, `Extensions/ConfigurationBuilderExtensions.cs`, `Services/HostEnvironment.cs` | App/vendor-specific settings, shared-secrets lookup, or Delphinium default. |
 | `Models/Bugs/*.cs`, `Models/Calendars/TimeInterval.cs` | Application bug/metric definitions, including congressional-session interval. |

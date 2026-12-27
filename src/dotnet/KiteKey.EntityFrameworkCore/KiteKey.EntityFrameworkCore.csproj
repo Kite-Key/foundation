@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>KiteKey.EntityFrameworkCore</PackageId>
+    <Description>Customer-scoped Entity Framework Core queries, tracked write guards and automatic UTC timestamps.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+  </ItemGroup>
+</Project>
